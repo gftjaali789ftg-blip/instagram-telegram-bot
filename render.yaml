@@ -1,0 +1,22 @@
+services:
+  - type: worker
+    name: instagram-telegram-bot
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot.py
+    autoDeploy: true
+    disk:
+      name: bot-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHANNEL_ID
+        sync: false
+      - key: ALLOWED_TELEGRAM_USER_ID
+        sync: false
+      - key: DATABASE_PATH
+        value: /data/queue.db
+      - key: DOWNLOAD_DIR
+        value: /tmp/downloads
