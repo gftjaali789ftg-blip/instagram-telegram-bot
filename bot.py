@@ -71,7 +71,7 @@ def finish(job_id, status, error=None):
 
 def download(url, folder):
     folder.mkdir(parents=True, exist_ok=True)
-    cmd = ["yt-dlp", "--no-playlist", "--restrict-filenames", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", str(folder / "%(id)s.%(ext)s"), url]
+    cmd = ["yt-dlp", "--yes-playlist", "--restrict-filenames", "-f", "bv*+ba/b", "--merge-output-format", "mp4", "-o", str(folder / "%(playlist_index|)s-%(id)s.%(ext)s"), url]
     result = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
     if result.returncode != 0:
         raise RuntimeError(result.stderr[-1200:] or "Instagram download failed")
@@ -81,13 +81,23 @@ def download(url, folder):
     return files
 
 
-def publish(files, caption=""):
-    for index, path in enumerate(files):
-        with path.open("rb") as handle:
-            if path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}:
-                telegram("sendPhoto", {"chat_id": CHANNEL_ID, "caption": caption if index == 0 else ""}, {"photo": handle})
-            else:
-                telegram("sendVideo", {"chat_id": CHANNEL_ID, "caption": caption if index == 0 else "", "supports_streaming": "true"}, {"video": handle})
+def publish(files):
+    # Telegram media groups accept at most 10 items. Send each carousel as a group.
+    for start in range(0, len(files), 10):
+        batch = files[start:start + 10]
+        media = []
+        handles = {}
+        for index, path in enumerate(batch):
+            key = f"file{index}"
+            handles[key] = path.open("rb")
+            kind = "photo" if path.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"} else "video"
+            media.append({"type": kind, "media": f"attach://{key}"})
+        payload = {"chat_id": CHANNEL_ID, "media": __import__("json").dumps(media)}
+        try:
+            telegram("sendMediaGroup", payload, handles, timeout=300)
+        finally:
+            for handle in handles.values():
+                handle.close()
 
 
 def process_loop():
